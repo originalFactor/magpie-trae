@@ -587,13 +587,35 @@ const parseJSON = (s) => {
   }
 }
 
+// The sign-in prompt can receive a large Credentials export through an @file
+// reference. Reading the file here avoids truncation by hosts that put prompt
+// answers into a size-limited command or form field. A leading @ remains
+// optional, so pasted JSON keeps working as before.
+function credentialsText(text) {
+  const raw = String(text ?? "").trim()
+  if (!raw.startsWith("@")) return String(text ?? "")
+  const name = raw.slice(1).trim()
+  if (!name) return ""
+  const file = name === "~"
+    ? homedir()
+    : name.startsWith("~/") || name.startsWith("~\\")
+      ? join(homedir(), name.slice(2))
+      : name
+  try {
+    return readFileSync(file, "utf8")
+  } catch (e) {
+    throw new Error(`could not read Credentials file ${file}: ${e?.message ?? String(e)}`)
+  }
+}
+
 // agent2api-account exports keep the live Trae JWT at the top level and the
 // refresh token in pluginSecret. Import only authentication and identity
 // fields; cached catalog/plugin state is unrelated to the sign-in.
 function importedCredentials(text, site) {
   let value
+  const source = credentialsText(text)
   try {
-    value = JSON.parse(String(text ?? ""))
+    value = JSON.parse(source)
   } catch {
     throw new Error("the Credentials are not valid JSON")
   }

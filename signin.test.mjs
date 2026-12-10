@@ -3,6 +3,9 @@
 // account, or, from its older page, a refresh token to exchange.
 import "./nonet.mjs"
 import { afterEach, expect, test } from "bun:test"
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { homedir } from "node:os"
+import { join } from "node:path"
 import { TraeCNAuthPlugin, TraeGlobalAuthPlugin } from "./index.mjs"
 import { fakeTrae, json } from "./fake.mjs"
 
@@ -55,6 +58,34 @@ test("imports agent2api Trae Credentials JSON and preserves refresh credentials"
   expect(got.accountId).toBe("Cartol")
   expect(got.uid).toBe("u-1")
   expect(got.clientId).toBe("exported-client")
+})
+
+test("imports agent2api Trae Credentials JSON from an @file reference", async () => {
+  const hooks = await TraeGlobalAuthPlugin({ client: {} })
+  const method = hooks.auth.methods.find((entry) => entry.label === "Import Trae Global Credentials JSON")
+  const dir = mkdtempSync(join(homedir(), "trae-import-test-"))
+  const file = join(dir, "credentials.json")
+  writeFileSync(file, JSON.stringify({
+    format: "agent2api-account",
+    provider: "trae",
+    accessToken: "file-access-token",
+    expiresAt: Date.now() + 60 * 60_000,
+    name: "File account",
+    pluginPublic: { uid: "file-u-1" },
+    pluginSecret: { refreshToken: "file-refresh-token" },
+  }))
+  try {
+    const flow = method.authorize({ account: `@${file}` })
+    expect(flow.method).toBe("auto")
+    const got = await flow.callback()
+    expect(got.type).toBe("success")
+    expect(got.access).toBe("file-access-token")
+    expect(got.refresh).toBe("file-refresh-token")
+    expect(got.accountId).toBe("File account")
+    expect(got.uid).toBe("file-u-1")
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })
 
 test("the callback's userJwt and userInfo are the sign-in, with the device the page was told", async () => {
