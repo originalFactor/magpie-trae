@@ -25,7 +25,6 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/magpie-community/plugins.git",
-    "directory": "packages/trae"
+    "url": "git+https://github.com/originalFactor/magpie-trae.git"
   }
 }
