@@ -587,35 +587,13 @@ const parseJSON = (s) => {
   }
 }
 
-// The sign-in prompt can receive a large Credentials export through an @file
-// reference. Reading the file here avoids truncation by hosts that put prompt
-// answers into a size-limited command or form field. A leading @ remains
-// optional, so pasted JSON keeps working as before.
-function credentialsText(text) {
-  const raw = String(text ?? "").trim()
-  if (!raw.startsWith("@")) return String(text ?? "")
-  const name = raw.slice(1).trim()
-  if (!name) return ""
-  const file = name === "~"
-    ? homedir()
-    : name.startsWith("~/") || name.startsWith("~\\")
-      ? join(homedir(), name.slice(2))
-      : name
-  try {
-    return readFileSync(file, "utf8")
-  } catch (e) {
-    throw new Error(`could not read Credentials file ${file}: ${e?.message ?? String(e)}`)
-  }
-}
-
 // agent2api-account exports keep the live Trae JWT at the top level and the
 // refresh token in pluginSecret. Import only authentication and identity
 // fields; cached catalog/plugin state is unrelated to the sign-in.
 function importedCredentials(text, site) {
   let value
-  const source = credentialsText(text)
   try {
-    value = JSON.parse(source)
+    value = JSON.parse(String(text ?? ""))
   } catch {
     throw new Error("the Credentials are not valid JSON")
   }
@@ -5452,6 +5430,14 @@ const makePlugin = (site) => async ({ client }) => {
       provider: site.id,
       usage,
       checkin,
+      importFrom: `Choose a ${site.name} agent2api Credentials JSON file`,
+      import: async (texts) => (Array.isArray(texts) ? texts : []).map((text) => {
+        try {
+          return { ...toAuth(importedCredentials(text, site), site), type: "success" }
+        } catch (e) {
+          return { type: "failed", error: e?.message ?? String(e) }
+        }
+      }),
       // magpie renews the token LEAD_MS before its end, once, before its
       // requests, models and usage ask; the check before each request
       // stays for OpenCode, which doesn't call this
@@ -5700,27 +5686,6 @@ const makePlugin = (site) => async ({ client }) => {
       methods: [
         { type: "oauth", label: `${site.name} account (browser)`, authorize: () => browserSignIn(site) },
         { type: "oauth", label: `${site.name} enterprise account (browser)`, authorize: () => browserSignIn(site, { enterprise: true }) },
-        {
-          type: "oauth",
-          label: `Import ${site.name} Credentials JSON`,
-          prompts: [{ type: "text", key: "account", message: "Paste the agent2api Trae Credentials JSON" }],
-          authorize(inputs) {
-            let account
-            try {
-              account = importedCredentials(inputs?.account, site)
-            } catch (e) {
-              return { type: "failed", error: e?.message ?? String(e) }
-            }
-            return {
-              url: "",
-              instructions: `Importing ${site.name} Credentials…`,
-              method: "auto",
-              async callback() {
-                return { ...toAuth(account, site), type: "success" }
-              },
-            }
-          },
-        },
       ],
     },
   }
